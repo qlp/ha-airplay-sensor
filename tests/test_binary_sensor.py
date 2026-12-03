@@ -184,17 +184,25 @@ async def test_record_expiry_without_goodbye(
 
 
 async def test_silent_record_renewal_keeps_state(
-    hass: HomeAssistant, network: FakeNetwork, freezer: FrozenDateTimeFactory
+    hass: HomeAssistant,
+    network: FakeNetwork,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """A renewed TXT record with unchanged flags fires no browser event."""
     network.advertise(flags="0x800", ttl=120)
     await setup_entry(hass, kitchen_entry())
 
+    network.advertise(DEN, deviceid="aa:bb:cc:dd:ee:02", ttl=4500)
     await advance(hass, freezer, 100)
     network.advertise(flags="0x800", ttl=120, announce=False)
 
+    caplog.set_level(logging.DEBUG, logger="custom_components.airplay_sensor")
     await advance(hass, freezer, 30)  # past the first record's expiry
     assert state(hass) == STATE_ON
+    # Only the receiver whose record was due is mentioned.
+    assert "Kitchen: announcement renewed in the background" in caplog.text
+    assert "Den: announcement" not in caplog.text
 
     await advance(hass, freezer, 91)  # past the renewed record's expiry
     assert state(hass) == STATE_UNAVAILABLE
@@ -388,7 +396,7 @@ async def test_debug_log_explains_lifecycle(
         "flags 0x20804 (session bits 0x800 + 0x20000)",
         "Kitchen sensor: on, flags 0x20804 (session bits 0x800 + 0x20000)",
         "Kitchen sensor: unavailable, flags 'junk' (unreadable)",
-        "Kitchen: announcement still current, valid for",
+        "Kitchen: announcement renewed in the background, valid for 99 s",
         "Kitchen: gone, removed (goodbye or record lapsed)",
         "Kitchen sensor: unavailable, no current advertisement for this receiver",
     ):
@@ -437,3 +445,47 @@ async def test_dutch_name_and_entity_id(
     assert current is not None
     assert current.attributes["friendly_name"] == "Kitchen AirPlay speelt"
     assert current.state == STATE_ON
+
+
+async def test_cache_flush_applies_new_flags_immediately(
+    hass: HomeAssistant,
+    network: FakeNetwork,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Regression: the superseded TXT record lingers 1 s and must not win.
+
+    Seen on real hardware: flag changes applied a second late, and every
+    receiver logged "still current" a second after each change.
+    """
+    caplog.set_level(logging.DEBUG, logger="custom_components.airplay_sensor")
+    network.advertise(DEN, flags="0x4", deviceid="aa:bb:cc:dd:ee:02")
+    network.advertise(flags="0x404")
+    await setup_entry(hass, kitchen_entry())
+    for flags, expected in (("0xc04", STATE_ON), ("0x404", STATE_OFF)) * 3:
+        await advance(hass, freezer, 5)
+        caplog.clear()
+        network.advertise(flags=flags)
+        await settle(hass)  # no time passes: the change must apply now
+        assert state(hass) == expected
+        await advance(hass, freezer, 2)  # the old record's 1 s expiry passes
+        assert state(hass) == expected
+        assert "renewed in the background" not in caplog.text
+
+    browser = hass.data[DATA_BROWSER]
+    assert browser._expiry_timer is not None
+    assert browser._expiry_timer.when() - hass.loop.time() > 4000
+
+
+async def test_goodbye_record_expires_after_one_second(
+    hass: HomeAssistant, network: FakeNetwork, freezer: FrozenDateTimeFactory
+) -> None:
+    """A TTL-0 goodbye is cached by zeroconf as a 1 s record, then lapses."""
+    network.advertise(flags="0x800")
+    await setup_entry(hass, kitchen_entry())
+    await advance(hass, freezer, 5)
+    network.advertise(flags="0x800", ttl=1)
+    await advance(hass, freezer, 0.5)
+    assert state(hass) == STATE_ON
+    await advance(hass, freezer, 1)
+    assert state(hass) == STATE_UNAVAILABLE

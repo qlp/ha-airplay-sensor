@@ -46,6 +46,8 @@ _LOGGER = logging.getLogger(__name__)
 # DNS protocol constants (RFC 1035); avoids importing zeroconf private modules.
 _TYPE_TXT = 16
 _CLASS_IN = 1
+# Loop timers may fire a little early or late relative to the cache clock.
+_EXPIRY_TOLERANCE_MS = 100
 
 DATA_BROWSER: HassKey[AirPlayBrowser] = HassKey(f"{DOMAIN}_browser")
 
@@ -79,6 +81,8 @@ class AirPlayBrowser:
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._listeners: set[CALLBACK_TYPE] = set()
         self._expiry_timer: asyncio.TimerHandle | None = None
+        # Expiry (ms) of each service's current TXT record when last scheduled.
+        self._expiries: dict[str, float] = {}
         self._users = 0
         self._linger: asyncio.TimerHandle | None = None
         self._start_lock = asyncio.Lock()
@@ -180,6 +184,7 @@ class AirPlayBrowser:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         self._services.clear()
+        self._expiries.clear()
         self._zeroconf = None
         if self.receivers:
             self.receivers.clear()
@@ -256,17 +261,26 @@ class AirPlayBrowser:
 
     @callback
     def _current_txt(self, name: str, now: float) -> DNSText | None:
-        """Return the newest unexpired TXT record for a service."""
+        """Return the TXT record currently in force for a service.
+
+        That is the unexpired record that expires last. Creation time is not
+        a safe guide: on a cache-flush answer (RFC 6762 section 10.2)
+        zeroconf re-stamps the *superseded* record as created now with a
+        1 s TTL, so it can look newer than its replacement. Ties go to the
+        record added to the cache last.
+        """
         assert self._zeroconf is not None
-        newest: DNSText | None = None
+        current: DNSText | None = None
+        current_expiry = 0.0
         for record in self._zeroconf.cache.async_all_by_details(
             name, _TYPE_TXT, _CLASS_IN
         ):
             if not isinstance(record, DNSText) or record.is_expired(now):
                 continue
-            if newest is None or record.created > newest.created:
-                newest = record
-        return newest
+            expiry = record.get_expiration_time(100)
+            if current is None or expiry >= current_expiry:
+                current, current_expiry = record, expiry
+        return current
 
     @callback
     def _refresh(self, name: str) -> None:
@@ -336,14 +350,14 @@ class AirPlayBrowser:
         if not self._running or self._zeroconf is None:
             return
         now = current_time_millis()
-        expiries = [
-            txt.get_expiration_time(100)
+        self._expiries = {
+            name: txt.get_expiration_time(100)
             for name in self._services
             if (txt := self._current_txt(name, now)) is not None
-        ]
-        if not expiries:
+        }
+        if not self._expiries:
             return
-        delay = max(MIN_EXPIRY_CHECK, (min(expiries) - now) / 1000)
+        delay = max(MIN_EXPIRY_CHECK, (min(self._expiries.values()) - now) / 1000)
         self._expiry_timer = self.hass.loop.call_later(delay, self._expiry_check)
 
     @callback
@@ -351,18 +365,22 @@ class AirPlayBrowser:
         self._expiry_timer = None
         if not self._running:
             return
+        now = current_time_millis()
+        due = {
+            name
+            for name, expiry in self._expiries.items()
+            if expiry <= now + _EXPIRY_TOLERANCE_MS
+        }
         before = set(self.receivers)
         for name in tuple(self._services):
             self._refresh(name)
-        expired = before - set(self.receivers)
-        self.stats.expirations += len(expired)
-        now = current_time_millis()
-        for name in self._services:
+        self.stats.expirations += len(before - set(self.receivers))
+        for name in due:
             if (receiver := self.receivers.get(name)) and (
                 txt := self._current_txt(name, now)
             ):
                 _LOGGER.debug(
-                    "%s: announcement still current, valid for %.0f s",
+                    "%s: announcement renewed in the background, valid for %.0f s",
                     receiver.name,
                     txt.get_remaining_ttl(now),
                 )

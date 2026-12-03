@@ -144,10 +144,14 @@ class FakeNetwork:
     ) -> None:
         """Cache a (new or changed) advertisement and fire Added/Updated."""
         known = bool(self.cache.async_all_by_details(name, _TYPE_TXT, _CLASS_IN))
-        # A real TXT change replaces the record; drop the old one like zeroconf.
-        for record in self.cache.async_all_by_details(name, _TYPE_TXT, _CLASS_IN):
-            self.cache.async_remove_records([record])
-        self.cache.async_add_records(self.records(name, **kwargs))
+        records = self.records(name, **kwargs)
+        self.cache.async_add_records(records)
+        # Like zeroconf on a cache-flush answer (RFC 6762 10.2): superseded
+        # records older than 1 s are re-stamped "created now, TTL 1 s" and
+        # linger in the cache for one more second.
+        self.cache.async_mark_unique_records_older_than_1s_to_expire(
+            {(name, _TYPE_TXT, _CLASS_IN)}, records, now_ms()
+        )
         if announce:
             self._fire(
                 name, ServiceStateChange.Updated if known else ServiceStateChange.Added

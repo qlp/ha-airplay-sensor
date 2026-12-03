@@ -18,3 +18,9 @@ First release, planned as 0.1.0.
 - Support for Home Assistant 2026.10, 2026.11, and 2026.12.
 - Debug logging that explains every announcement and state decision.
 - Dutch translation.
+
+### Fixed
+
+- Flag changes could apply one second late, and every receiver was logged
+  a second after each change: the superseded TXT record that zeroconf keeps
+  for one second after a cache flush was mistaken for the current one.

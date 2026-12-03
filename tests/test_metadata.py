@@ -51,3 +51,28 @@ def test_manifest_shape() -> None:
     keys = list(manifest)
     assert keys[:2] == ["domain", "name"]
     assert keys[2:] == sorted(keys[2:])
+
+
+def _keys(data: object, prefix: str = "") -> set[str]:
+    if not isinstance(data, dict):
+        return {prefix}
+    return {k for key, value in data.items() for k in _keys(value, f"{prefix}{key}.")}
+
+
+def _placeholders(data: object) -> set[str]:
+    if isinstance(data, dict):
+        return {p for value in data.values() for p in _placeholders(value)}
+    return set(re.findall(r"\{(\w+)\}", str(data)))
+
+
+def test_other_translations_are_complete() -> None:
+    source = load(INTEGRATION / "strings.json")
+    for path in (INTEGRATION / "translations").glob("*.json"):
+        translation = load(path)
+        assert _keys(translation) == _keys(source), path.name
+        for key in _keys(source):
+            parts = key.rstrip(".").split(".")
+            src, dst = source, translation
+            for part in parts:
+                src, dst = src[part], dst[part]
+            assert _placeholders(src) == _placeholders(dst), f"{path.name}: {key}"

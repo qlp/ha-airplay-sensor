@@ -113,6 +113,7 @@ class AirPlayBrowser:
                 self._browser = AsyncServiceBrowser(
                     self._zeroconf, SERVICE_TYPE, handlers=[self._service_changed]
                 )
+                _LOGGER.debug("Browsing %s on the shared Zeroconf", SERVICE_TYPE)
             except BaseException:
                 self._users -= 1
                 await self._async_stop()
@@ -164,6 +165,8 @@ class AirPlayBrowser:
     async def _async_stop(self) -> None:
         """Cancel resources owned by this browser; never the shared Zeroconf."""
         self._cancel_linger()
+        if self._running:
+            _LOGGER.debug("Stopped browsing %s", SERVICE_TYPE)
         self._running = False
         if self._expiry_timer is not None:
             self._expiry_timer.cancel()
@@ -214,11 +217,12 @@ class AirPlayBrowser:
         if not self._running:
             return
         self.stats.callbacks += 1
+        _LOGGER.debug("%s: browser reports %s", name, state_change.name.lower())
         if task := self._tasks.pop(name, None):
             task.cancel()
         if state_change is ServiceStateChange.Removed:
             self._services.discard(name)
-            self._set_receiver(name, None)
+            self._set_receiver(name, None, "removed (goodbye or record lapsed)")
             self._schedule_expiry_check()
             return
         self._services.add(name)
@@ -271,7 +275,7 @@ class AirPlayBrowser:
         now = current_time_millis()
         txt = self._current_txt(name, now)
         if txt is None:
-            self._set_receiver(name, None)
+            self._set_receiver(name, None, "no valid TXT record (expired or missing)")
             return
         # Addresses are best effort: they only help an IP-based setup lookup.
         info = AsyncServiceInfo(SERVICE_TYPE, name)
@@ -280,17 +284,45 @@ class AirPlayBrowser:
         if not addresses and (previous := self.receivers.get(name)):
             addresses = previous.addresses
         self._set_receiver(
-            name, receiver_from_properties(name, parse_txt(txt.text), addresses)
+            name,
+            receiver_from_properties(name, parse_txt(txt.text), addresses),
+            f"valid for {txt.get_remaining_ttl(now):.0f} s",
         )
 
     @callback
-    def _set_receiver(self, name: str, receiver: Receiver | None) -> None:
-        if self.receivers.get(name) == receiver:
+    def _set_receiver(self, name: str, receiver: Receiver | None, reason: str) -> None:
+        previous = self.receivers.get(name)
+        if previous == receiver:
             return
         if receiver is None:
-            self.receivers.pop(name, None)
+            assert previous is not None
+            del self.receivers[name]
+            _LOGGER.debug("%s: gone, %s", previous.name, reason)
         else:
             self.receivers[name] = receiver
+            if previous is None:
+                _LOGGER.debug(
+                    "%s: advertising, %s, identity %s, model %s, addresses %s, %s",
+                    receiver.name,
+                    receiver.describe_flags(),
+                    receiver.unique_id,
+                    receiver.model or "unknown",
+                    ", ".join(receiver.addresses) or "none",
+                    reason,
+                )
+            elif previous.flags != receiver.flags:
+                _LOGGER.debug(
+                    "%s: %s -> %s",
+                    receiver.name,
+                    previous.describe_flags(),
+                    receiver.describe_flags(),
+                )
+            else:
+                _LOGGER.debug(
+                    "%s: advertisement details changed (addresses %s)",
+                    receiver.name,
+                    ", ".join(receiver.addresses) or "none",
+                )
         self._notify()
 
     # Expiry scheduling ---------------------------------------------------
@@ -322,7 +354,18 @@ class AirPlayBrowser:
         before = set(self.receivers)
         for name in tuple(self._services):
             self._refresh(name)
-        self.stats.expirations += len(before - set(self.receivers))
+        expired = before - set(self.receivers)
+        self.stats.expirations += len(expired)
+        now = current_time_millis()
+        for name in self._services:
+            if (receiver := self.receivers.get(name)) and (
+                txt := self._current_txt(name, now)
+            ):
+                _LOGGER.debug(
+                    "%s: announcement still current, valid for %.0f s",
+                    receiver.name,
+                    txt.get_remaining_ttl(now),
+                )
         self._schedule_expiry_check()
 
 

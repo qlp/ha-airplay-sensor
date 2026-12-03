@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from unittest.mock import AsyncMock, patch
 
 from freezegun.api import FrozenDateTimeFactory
@@ -224,6 +225,14 @@ async def test_dhcp_change_and_rename_keep_identity(
     await settle(hass)
     assert state(hass) == STATE_ON
     assert len(hass.states.async_entity_ids("binary_sensor")) == 1
+    monitor = hass.config_entries.async_entries(DOMAIN)[0].runtime_data
+    assert monitor._explain().endswith(", advertised as Den")
+    network.advertise(DEN, flags="oops")
+    await settle(hass)
+    assert (
+        monitor._explain()
+        == "unavailable, flags 'oops' (unreadable), advertised as Den"
+    )
 
 
 async def test_other_receivers_are_independent(
@@ -255,7 +264,7 @@ async def test_duplicate_adverts_prefer_interpretable_flags(
     hass: HomeAssistant, network: FakeNetwork
 ) -> None:
     network.advertise(flags="0x800")
-    network.advertise(DEN, flags="bad")  # same device ID, unreadable flags
+    network.advertise(DEN, flags="oops")  # same device ID, unreadable flags
     await setup_entry(hass, kitchen_entry())
     assert state(hass) == STATE_ON
 
@@ -346,3 +355,85 @@ async def test_setup_failure_releases_browser(
         assert not await hass.config_entries.async_setup(entry.entry_id)
     assert network.browsers == []
     assert isinstance(entry, MockConfigEntry)
+
+
+async def test_debug_log_explains_lifecycle(
+    hass: HomeAssistant,
+    network: FakeNetwork,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Debug logging tells the whole story of a session in plain words."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.airplay_sensor")
+    network.advertise(flags="0x4", ttl=120)
+    await setup_entry(hass, kitchen_entry())
+    network.advertise(flags="0x20804", ttl=120)
+    await settle(hass)
+    network.advertise(flags="junk", ttl=120)
+    await settle(hass)
+    await advance(hass, freezer, 100)
+    network.advertise(flags="junk", ttl=120, announce=False)  # silent renewal
+    await advance(hass, freezer, 21)  # first record's expiry: renewal found
+    network.remove()
+    await settle(hass)
+
+    log = caplog.text
+    for expected in (
+        "Browsing _airplay._tcp.local. on the shared Zeroconf",
+        "Kitchen: advertising, flags 0x4 (no session bits), "
+        "identity device:aabbccddee01, model AudioAccessory5,1, "
+        "addresses 192.168.1.20, valid for 120 s",
+        "Kitchen sensor: off, flags 0x4 (no session bits)",
+        "Kitchen: flags 0x4 (no session bits) -> "
+        "flags 0x20804 (session bits 0x800 + 0x20000)",
+        "Kitchen sensor: on, flags 0x20804 (session bits 0x800 + 0x20000)",
+        "Kitchen sensor: unavailable, flags 'junk' (unreadable)",
+        "Kitchen: announcement still current, valid for",
+        "Kitchen: gone, removed (goodbye or record lapsed)",
+        "Kitchen sensor: unavailable, no current advertisement for this receiver",
+    ):
+        assert expected in log, expected
+
+
+async def test_debug_log_expiry_and_address_change(
+    hass: HomeAssistant,
+    network: FakeNetwork,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="custom_components.airplay_sensor")
+    network.advertise(flags="0x4", ttl=120, deviceid=None, model=None, address=None)
+    await setup_entry(
+        hass,
+        kitchen_entry(
+            unique_id=f"service:{KITCHEN.lower()}", data={CONF_DEVICE_ID: None}
+        ),
+    )
+    network.advertise(flags="0x4", ttl=120, deviceid=None, model=None)
+    await settle(hass)
+    await advance(hass, freezer, 121)
+    log = caplog.text
+    assert "model unknown, addresses none" in log
+    assert "Kitchen: advertisement details changed (addresses 192.168.1.20)" in log
+    assert "Kitchen: gone, no valid TXT record (expired or missing)" in log
+    assert "flags missing" not in log
+
+
+def test_describe_flags_missing() -> None:
+    from custom_components.airplay_sensor.protocol import receiver_from_properties
+
+    receiver = receiver_from_properties(KITCHEN, {}, ())
+    assert receiver.describe_flags() == "flags missing (unreadable)"
+
+
+async def test_dutch_name_and_entity_id(
+    hass: HomeAssistant, network: FakeNetwork
+) -> None:
+    """Dutch is a native entity-ID language: new IDs use the Dutch name."""
+    hass.config.language = "nl"
+    network.advertise(flags="0x800")
+    await setup_entry(hass, kitchen_entry())
+    current = hass.states.get("binary_sensor.kitchen_airplay_speelt")
+    assert current is not None
+    assert current.attributes["friendly_name"] == "Kitchen AirPlay speelt"
+    assert current.state == STATE_ON

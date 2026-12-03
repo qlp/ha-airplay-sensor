@@ -88,8 +88,22 @@ class ReceiverMonitor:
         self._was_available = available
         if self.playing != previous_playing:
             self.last_change = now
+        _LOGGER.debug("%s sensor: %s", self.title, self._explain())
         for listener in tuple(self._listeners):
             listener()
+
+    def _explain(self) -> str:
+        """Say what the sensor reports and why, for debug logs."""
+        receiver = self.receiver
+        if receiver is None:
+            return "unavailable, no current advertisement for this receiver"
+        source = (
+            "" if receiver.name == self.title else f", advertised as {receiver.name}"
+        )
+        if not receiver.supported:
+            return f"unavailable, {receiver.describe_flags()}{source}"
+        state = "on" if receiver.playing else "off"
+        return f"{state}, {receiver.describe_flags()}{source}"
 
     async def async_start(self) -> None:
         """Begin following advertisements; initial state stays unconfirmed."""

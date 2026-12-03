@@ -186,6 +186,11 @@ validated row once someone has worked through the
 
 ## Example automations
 
+Entity IDs follow your Home Assistant language when the sensor is created:
+`binary_sensor.living_room_airplay_playing` in English, and
+`binary_sensor.woonkamer_airplay_speelt` in Dutch, for example. Check the
+**Entities** tab of the device for the exact ID, and adjust the examples.
+
 Always decide what `unavailable` should mean. The examples below treat it as
 "unknown, leave things alone".
 
@@ -269,7 +274,16 @@ diagnostics**. The file is redacted (no names, MACs, or IPs) and shows:
 | Sensor stuck after a power cut           | It becomes `unavailable` when the last announcement expires. See [Session semantics](#session-semantics).   |
 | Renamed receiver no longer tracked       | It has no device ID. Use [Reconfigure](#reconfigure).                                                        |
 
-For verbose logs, add this to `configuration.yaml`:
+**Debug logging** shows every announcement and every decision, in plain words:
+
+```text
+Kitchen: flags 0x4 (no session bits) -> flags 0x20804 (session bits 0x800 + 0x20000)
+Kitchen sensor: on, flags 0x20804 (session bits 0x800 + 0x20000)
+Kitchen: gone, removed (goodbye or record lapsed)
+```
+
+Turn it on from the integration page (**⋮ → Enable debug logging**), or add
+this to `configuration.yaml`:
 
 ```yaml
 logger:

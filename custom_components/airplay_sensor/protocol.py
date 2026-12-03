@@ -142,6 +142,15 @@ class Receiver:
             if self.flags & bit
         ]
 
+    def describe_flags(self) -> str:
+        """Explain the flags for logs, e.g. "flags 0x20804 (session bits 0x800)"."""
+        if self.flags is None:
+            shown = "missing" if self.raw_flags is None else repr(self.raw_flags)
+            return f"flags {shown} (unreadable)"
+        if not self.active_bits:
+            return f"flags {hex(self.flags)} (no session bits)"
+        return f"flags {hex(self.flags)} (session bits {' + '.join(self.active_bits)})"
+
     def matches(self, identifier: str) -> bool:
         """Match a receiver name, full service name, advertised MAC, or IP."""
         identifier = identifier.strip()

@@ -1,0 +1,49 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "AirPlay-ontvanger toevoegen",
+        "description": "{count} AirPlay-ontvanger(s) gevonden die hun sessiestatus op je netwerk melden. Kies er een, of typ de AirPlay-naam, het gemelde MAC-adres of het IP-adres. De ontvanger moet aanstaan en via mDNS bereikbaar zijn vanaf Home Assistant.",
+        "data": {
+          "identifier": "Ontvanger"
+        },
+        "data_description": {
+          "identifier": "De naam uit het AirPlay-menu (bijv. Keuken), het gemelde apparaat-ID/MAC-adres (aa:bb:cc:dd:ee:ff) of een IP-adres."
+        }
+      },
+      "zeroconf_confirm": {
+        "title": "AirPlay-ontvanger toevoegen?",
+        "description": "Een sensor \"AirPlay speelt\" toevoegen voor **{name}** ({model})?"
+      },
+      "reconfigure": {
+        "title": "{name} opnieuw configureren",
+        "description": "Kies de ontvanger die deze sensor volgt. De bestaande entiteit, de entiteit-ID en de geschiedenis blijven behouden. {count} ontvanger(s) gevonden.",
+        "data": {
+          "identifier": "Ontvanger"
+        },
+        "data_description": {
+          "identifier": "De AirPlay-naam, het gemelde MAC-adres of het IP-adres."
+        }
+      }
+    },
+    "error": {
+      "not_found": "Er meldt zich nu geen AirPlay-ontvanger die hiermee overeenkomt. Controleer of hij aanstaat en in hetzelfde netwerk (en VLAN) zit als Home Assistant, en probeer het opnieuw.",
+      "ambiguous": "Meer dan één ontvanger komt overeen, bijvoorbeeld meerdere AirPlay-diensten op één IP-adres. Kies hem uit de lijst, of gebruik de naam of het MAC-adres.",
+      "unsupported": "Deze ontvanger meldt wel AirPlay, maar geen leesbare statusvlaggen. Afspelen kan daarom niet worden gedetecteerd.",
+      "already_configured": "Voor deze ontvanger bestaat al een sensor."
+    },
+    "abort": {
+      "already_configured": "Voor deze ontvanger bestaat al een sensor.",
+      "not_supported": "Dit AirPlay-apparaat meldt geen leesbare statusvlaggen.",
+      "reconfigure_successful": "De sensor volgt nu de gekozen ontvanger."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "airplay_playing": {
+        "name": "AirPlay speelt"
+      }
+    }
+  }
+}

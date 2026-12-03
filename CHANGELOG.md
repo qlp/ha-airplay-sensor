@@ -16,3 +16,5 @@ First release, planned as 0.1.0.
   discovery with confirmation. Reconfiguration that keeps the entity.
 - Redacted diagnostics with detection and resolution status.
 - Support for Home Assistant 2026.10, 2026.11, and 2026.12.
+- Debug logging that explains every announcement and state decision.
+- Dutch translation.

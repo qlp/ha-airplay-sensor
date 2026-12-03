@@ -1,0 +1,27 @@
+name: Home Assistant dev
+
+# Early warning only: Home Assistant's dev branch breaks things that are fixed
+# before release. Failures here never block a pull request.
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests (Home Assistant dev)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      AIRPLAY_SENSOR_NO_SYNC: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/nix-env
+        with:
+          github-token: ${{ github.token }}
+      - run: nix develop --command scripts/use-ha-version.sh dev
+      - run: nix develop --command pytest --cov-fail-under=0

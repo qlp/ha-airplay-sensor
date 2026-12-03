@@ -1,0 +1,65 @@
+name: Bug report
+description: The sensor or setup does not behave as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check [Session semantics](https://github.com/qlp/ha-airplay-sensor#session-semantics)
+        and [Troubleshooting](https://github.com/qlp/ha-airplay-sensor#troubleshooting) first.
+        For example, staying `on` for about 8 minutes after pause is expected.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Play from iPhone to Kitchen\n2. ..."
+    validations:
+      required: true
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version
+      placeholder: "2026.12.0"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: AirPlay Sensor version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install_type
+    attributes:
+      label: Installation type
+      options: [Home Assistant OS, Container, Supervised, Core]
+    validations:
+      required: true
+  - type: input
+    id: receiver
+    attributes:
+      label: Receiver model and firmware
+      placeholder: "HomePod mini, 26.1"
+  - type: textarea
+    id: network
+    attributes:
+      label: Network setup
+      description: Same VLAN as Home Assistant? mDNS reflector? Mesh Wi-Fi?
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Device page → ⋮ → Download diagnostics. Already redacted. Drag the file here.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Debug logs
+      description: With `custom_components.airplay_sensor: debug` enabled.
+      render: text

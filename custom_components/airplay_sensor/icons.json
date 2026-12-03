@@ -1,0 +1,12 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "airplay_playing": {
+        "default": "mdi:cast-audio-variant",
+        "state": {
+          "on": "mdi:cast-audio"
+        }
+      }
+    }
+  }
+}

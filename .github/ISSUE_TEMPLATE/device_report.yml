@@ -1,0 +1,47 @@
+name: Device report
+description: Tell us how a receiver model behaves, whether it works or not.
+labels: [device-report]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! Reports like this move devices from "upstream-reported" to
+        "validated". Please work through the
+        [real-device checklist](https://github.com/qlp/ha-airplay-sensor/blob/main/docs/real-device-checklist.md).
+  - type: input
+    id: model
+    attributes:
+      label: Receiver make, model, and firmware
+      placeholder: "Apple HomePod mini (AudioAccessory5,1), 26.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Overall result
+      options:
+        - Works as documented
+        - Works with differences (describe below)
+        - Does not work
+    validations:
+      required: true
+  - type: textarea
+    id: checklist
+    attributes:
+      label: Checklist results
+      description: Paste the completed table from the checklist, with timings.
+    validations:
+      required: true
+  - type: textarea
+    id: bits
+    attributes:
+      label: Flags seen
+      description: "`raw_flags` and `detection_bits_set` from diagnostics, idle and while playing."
+      placeholder: "idle: 0x4 []\nplaying: 0x20804 [0x800, 0x20000]"
+  - type: input
+    id: versions
+    attributes:
+      label: Home Assistant and AirPlay Sensor versions
+      placeholder: "2026.12.0 / 0.1.0"
+    validations:
+      required: true

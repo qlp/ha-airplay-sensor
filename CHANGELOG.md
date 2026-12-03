@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+First release, planned as 0.1.0.
+
+### Added
+
+- "AirPlay playing" binary sensor per AirPlay 2 receiver, driven by mDNS
+  status flags (`0x800` or `0x20000`, after airplay-music-watcher).
+- UI setup from discovered receivers, or by name, MAC, or IP. Zeroconf
+  discovery with confirmation. Reconfiguration that keeps the entity.
+- Redacted diagnostics with detection and resolution status.
+- Support for Home Assistant 2026.10, 2026.11, and 2026.12.

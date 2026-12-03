@@ -1,0 +1,49 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Add an AirPlay receiver",
+        "description": "Found {count} AirPlay receiver(s) advertising session status on your network. Pick one, or type its AirPlay name, advertised MAC address, or IP address. The receiver must be powered on and reachable over mDNS from Home Assistant.",
+        "data": {
+          "identifier": "Receiver"
+        },
+        "data_description": {
+          "identifier": "The name shown in the AirPlay menu (e.g. Kitchen), the advertised device ID/MAC (aa:bb:cc:dd:ee:ff), or an IP address."
+        }
+      },
+      "zeroconf_confirm": {
+        "title": "Add AirPlay receiver?",
+        "description": "Add an \"AirPlay playing\" sensor for **{name}** ({model})?"
+      },
+      "reconfigure": {
+        "title": "Reconfigure {name}",
+        "description": "Choose the receiver this sensor follows. The existing entity, its ID and history are kept. Found {count} receiver(s).",
+        "data": {
+          "identifier": "Receiver"
+        },
+        "data_description": {
+          "identifier": "The AirPlay name, advertised MAC address, or IP address."
+        }
+      }
+    },
+    "error": {
+      "not_found": "No AirPlay receiver matching this is advertising right now. Check that it is powered on and on the same network (and VLAN) as Home Assistant, then try again.",
+      "ambiguous": "More than one receiver matches, for example several AirPlay services sharing one IP address. Pick it from the list, or enter its name or MAC address instead.",
+      "unsupported": "This receiver advertises AirPlay but no readable status flags, so playback cannot be detected.",
+      "already_configured": "This receiver already has a sensor."
+    },
+    "abort": {
+      "already_configured": "This receiver already has a sensor.",
+      "not_supported": "This AirPlay device does not advertise readable status flags.",
+      "reconfigure_successful": "The sensor now follows the selected receiver."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "airplay_playing": {
+        "name": "AirPlay playing"
+      }
+    }
+  }
+}

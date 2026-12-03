@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Lint and test jobs run inside the flake's dev shell, so CI uses the
+# interpreter, uv, and tools pinned by flake.lock, and the packages pinned
+# by uv.lock: the same environment as `direnv allow` / `nix develop`.
+
+jobs:
+  lint:
+    name: Ruff, mypy, and repository lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/nix-env
+        with:
+          github-token: ${{ github.token }}
+      - run: nix develop --command ruff check .
+      - run: nix develop --command ruff format --check .
+      - run: nix develop --command mypy
+      - run: nix develop --command actionlint
+      - run: nix develop --command shellcheck scripts/*.sh
+      - run: nix develop --command nixfmt --check flake.nix
+      - run: nix flake check
+      - run: nix develop --command uv lock --check
+
+  tests:
+    name: Tests (Home Assistant ${{ matrix.ha }})
+    runs-on: ubuntu-latest
+    env:
+      # The swap below changes packages on purpose; don't let the dev shell
+      # sync them back to uv.lock on the next `nix develop`.
+      AIRPLAY_SENSOR_NO_SYNC: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        # The latest three monthly release series. Keep in sync with
+        # scripts/use-ha-version.sh and hacs.json (tests/test_metadata.py checks).
+        ha: ["2026.10", "2026.11", "2026.12"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/nix-env
+        with:
+          github-token: ${{ github.token }}
+      - run: nix develop --command scripts/use-ha-version.sh ${{ matrix.ha }}
+      - run: nix develop --command pytest
+
+  # These run Home Assistant's and HACS's own validator containers, which
+  # are maintained upstream and are deliberately not rebuilt from our flake.
+  hassfest:
+    name: Home Assistant validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    name: HACS validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hacs/action@main
+        with:
+          category: integration

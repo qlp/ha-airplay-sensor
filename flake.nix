@@ -27,6 +27,7 @@
               python
               pkgs.uv
               pkgs.git
+              pkgs.gh
               pkgs.jq
               pkgs.actionlint
               pkgs.shellcheck
